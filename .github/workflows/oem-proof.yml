@@ -24,19 +24,15 @@ jobs:
       - name: Compare base and fix on real consoles
         run: |
           cp src/infra/windows-encoding.ts "$RUNNER_TEMP/fix.ts"
-          run() {
-            cp "$RUNNER_TEMP/base.ts" src/infra/windows-encoding.ts
-            node --import ./scripts/tsx.mjs scripts/oem-proof.mts "base $1" "$2"
-            cp "$RUNNER_TEMP/fix.ts" src/infra/windows-encoding.ts
-            node --import ./scripts/tsx.mjs scripts/oem-proof.mts "fix  $1" "$2"
-          }
           cp scripts/oem-base.txt "$RUNNER_TEMP/base.ts"
-          run default "résumé ñ.txt"
-          setcp() { MSYS_NO_PATHCONV=1 reg add 'HKCU\Console' /v CodePage /t REG_DWORD /d "$1" /f >/dev/null; }
-          setcp 850; run 850 "Übersicht größe.txt"
-          setcp 852; run 852 "żółć łąka.txt"
-          setcp 857; run 857 "şığöüç İĞ.txt"
-          MSYS_NO_PATHCONV=1 reg delete 'HKCU\Console' /v CodePage /f >/dev/null
+          echo "PROOF base sha256 $(git show HEAD:scripts/oem-base.txt | sha256sum)"
+          echo "PROOF job console: $(cmd.exe //d //c chcp)"
+          cp "$RUNNER_TEMP/base.ts" src/infra/windows-encoding.ts
+          node scripts/oem-hidden.mjs "base hidden console" "résumé ñ.txt"
+          node --import ./scripts/tsx.mjs scripts/oem-proof.mts "base job console" "résumé ñ.txt"
+          cp "$RUNNER_TEMP/fix.ts" src/infra/windows-encoding.ts
+          node scripts/oem-hidden.mjs "fix  hidden console" "résumé ñ.txt"
+          node --import ./scripts/tsx.mjs scripts/oem-proof.mts "fix  job console" "résumé ñ.txt"
       - name: New Windows test on base (expected to fail)
         run: |
           cp scripts/oem-base.txt src/infra/windows-encoding.ts
