@@ -1,0 +1,48 @@
+name: oem-proof
+on:
+  push:
+    branches: [proof/windows-oem-output]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+      - run: |
+          npm i -g pnpm@12.15.0
+          pnpm install --frozen-lockfile
+      - name: Compare base and fix on real consoles
+        run: |
+          cp src/infra/windows-encoding.ts "$RUNNER_TEMP/fix.ts"
+          run() {
+            cp "$RUNNER_TEMP/base.ts" src/infra/windows-encoding.ts
+            node --import ./scripts/tsx.mjs scripts/oem-proof.mts "base $1" "$2"
+            cp "$RUNNER_TEMP/fix.ts" src/infra/windows-encoding.ts
+            node --import ./scripts/tsx.mjs scripts/oem-proof.mts "fix  $1" "$2"
+          }
+          cp scripts/oem-base.txt "$RUNNER_TEMP/base.ts"
+          run default "résumé ñ.txt"
+          setcp() { MSYS_NO_PATHCONV=1 reg add 'HKCU\Console' /v CodePage /t REG_DWORD /d "$1" /f >/dev/null; }
+          setcp 850; run 850 "Übersicht größe.txt"
+          setcp 852; run 852 "żółć łąka.txt"
+          setcp 857; run 857 "şığöüç İĞ.txt"
+          MSYS_NO_PATHCONV=1 reg delete 'HKCU\Console' /v CodePage /f >/dev/null
+      - name: New Windows test on base (expected to fail)
+        run: |
+          cp scripts/oem-base.txt src/infra/windows-encoding.ts
+          if node scripts/run-vitest.mjs run src/process/decoded-output.windows.test.ts; then echo "PROOF test on base: PASSED (unexpected)"; else echo "PROOF test on base: FAILED as expected"; fi
+          git checkout src/infra/windows-encoding.ts
+      - name: Tests with the fix
+        run: |
+          node scripts/run-vitest.mjs run src/process/decoded-output.windows.test.ts src/infra/windows-encoding.test.ts src/process/exec.windows.test.ts
+          echo "PROOF tests with fix: PASSED"
